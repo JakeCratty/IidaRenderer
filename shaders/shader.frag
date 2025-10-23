@@ -1,14 +1,16 @@
 #version 460 core
 out vec4 FragColor;
-uniform int type;
-uniform vec4 fillColor;
-uniform vec4 strokeColor;
+
+layout(location = 0) in vec4 vFillColor;
+layout(location = 1) in vec4 vStrokeColor;
+layout(location = 2) in float type;
 
 
 void main() {
-	if (type == 0) { // shape
-		FragColor = fillColor;
+	if (type == 0.0f) { // shape
+		FragColor = vFillColor;
 	} else { // outline
-		FragColor = strokeColor;
+		FragColor = vStrokeColor;
 	}
 }
+

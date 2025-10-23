@@ -3,6 +3,7 @@
 namespace Math{
 
 	struct Vec2 { float x, y; };
+	struct Vec4 { float x, y, z, w; };
 	struct Mat3 {
 		float m[9];
 	};

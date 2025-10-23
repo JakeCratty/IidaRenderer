@@ -20,7 +20,8 @@ public:
 		RECTANGLE,
 		CIRCLE,
 		TRIANGLE,
-		LINE
+		LINE,
+		NONE
 	};
 
 	/**
@@ -30,15 +31,23 @@ public:
 		
 		Use this struct to schedule shapes for drawing in with the IidaRenderer
 		*/
-	struct DrawCommand {
+	struct ShapeData {
 		ShapeType type;
+		int renderType; // 0 = fill, 1 = outline
 		std::span<const float> vertices;
+		std::span<const int> indices;
 		Math::Vec2 position;
 		float rotation;
 		Math::Vec2 scale;
 		Color fillColor;
 		Color strokeColor;
 	};
+
+	// Predefined vertex and index data for basic shapes
+	static const float triangleVertices[6];
+	static const int triangleIndices[3];
+	static const float rectangleVertices[8];
+	static const int rectangleIndices[6];
 
 	/**
 		@brief Draws a triangle at specified position and size
@@ -49,4 +58,9 @@ public:
 		@brief Draws a rectangle at specified position and size
 	*/
 	static void rect(float x, float y, float width, float height);
+
+	/**
+		@brief Draws an ellipse at specified position and radii
+	*/
+	static void ellipse(float x, float y, float radiusX, float radiusY);
 };

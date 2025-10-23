@@ -3,6 +3,7 @@
 #include <functional>
 #include <vector>
 #include "lib/shapes.hpp"
+#include "lib/Scheduler.hpp"
 
 // Forward declarations
 struct GLFWwindow;
@@ -55,7 +56,7 @@ public:
      * @brief Schedules a shape to be drawn on the canvas
      * @param DrawCommand structure containing shape details
      */
-    static void schedule(const Shapes::DrawCommand& shape);
+    static void schedule(const Shapes::ShapeData& shape);
 
     /**
      * @brief Closes the canvas and cleans up resources
@@ -72,13 +73,14 @@ public:
     static float aspectRatio;
     static Color fillColor;
 	static Color strokeColor;
+    static float strokeWeight;
 
 private:
     static GLFWwindow* window;
     static float bgColor[4];
     static GLuint vao;
-    static GLuint vbo;
+    static GLuint geometryVBO;
+    static GLuint instanceVBO;
+    static GLuint ebo;
     static GLuint shaderProgram;
-    
-    static std::vector<Shapes::DrawCommand> drawQueue;
 };

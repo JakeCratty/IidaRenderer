@@ -1,4 +1,5 @@
 ﻿#include "IidaRenderer.h"
+#include "lib/Scheduler.hpp"
 #include "lib/shader_utils.hpp"
 #include "lib/MathUtils.hpp"
 #include <glad/glad.h>
@@ -12,9 +13,10 @@ int IidaRenderer::canvasWidth = 800;
 int IidaRenderer::canvasHeight = 600;
 float IidaRenderer::bgColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; // Default black background (normalized)
 GLuint IidaRenderer::vao = 0;
-GLuint IidaRenderer::vbo = 0;
+GLuint IidaRenderer::geometryVBO = 0;
+GLuint IidaRenderer::instanceVBO = 0;
+GLuint IidaRenderer::ebo = 0;
 GLuint IidaRenderer::shaderProgram = 0;
-std::vector<Shapes::DrawCommand> IidaRenderer::drawQueue;
 IidaRenderer::Color IidaRenderer::fillColor = { 255, 255, 255, 255 };   // Default white fill
 IidaRenderer::Color IidaRenderer::strokeColor = { 0, 0, 0, 255 };       // Default black stroke
         
@@ -58,37 +60,26 @@ void IidaRenderer::setup(int width, int height, const std::string& title) {
 	glGenVertexArrays(1, &vao);
 	glBindVertexArray(vao);
 
-	glGenBuffers(1, &vbo);
-	glBindBuffer(GL_ARRAY_BUFFER, vbo);
-
-	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+	glGenBuffers(1, &geometryVBO);
+	glGenBuffers(1, &instanceVBO);
 
 	glEnableVertexAttribArray(0);
     glBindVertexArray(0);
 
+    glGenBuffers(1, &ebo);
+
     IidaRenderer::canvasWidth = width;
     IidaRenderer::canvasHeight = height;
-	//IidaRenderer::aspectRatio = static_cast<float>(width) / static_cast<float>(height);
-
-}
-
-void IidaRenderer::draw(std::function<void()> drawCallback) {
-    if (!window) {
-        std::cerr << "Window not initialized. Call setup() first.\n";
-        return;
-    }
 
     // Create orthographic projection matrix
     // Maps pixel coordinates [0, width] x [0, height] to NDC [-1, 1] x [-1, 1]
     Math::Mat3 projection = Math::ortho(static_cast<float>(canvasWidth), static_cast<float>(canvasHeight));
-    
-    std::cout << "Canvas size: " << canvasWidth << "x" << canvasHeight << "\n";
-    std::cout << "Projection matrix:\n";
-    for(int i = 0; i < 9; i++) {
-        std::cout << projection.m[i] << " ";
-        if((i+1) % 3 == 0) std::cout << "\n";
-    }
+	glUseProgram(shaderProgram);
+    GLint projLoc = glGetUniformLocation(shaderProgram, "uProjection");
+	glUniformMatrix3fv(projLoc, 1, GL_FALSE, projection.m);
+}
 
+void IidaRenderer::draw(std::function<void()> drawCallback) {    
     while (!glfwWindowShouldClose(window)) {
         // Clear the screen with background color
         glClearColor(bgColor[0], bgColor[1], bgColor[2], bgColor[3]);
@@ -104,62 +95,51 @@ void IidaRenderer::draw(std::function<void()> drawCallback) {
             drawCallback();
         }
 
-        std::cout << "\rDraw queue size: " << drawQueue.size();
-
         glBindVertexArray(vao);
-		glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        for(auto& shape : drawQueue) {
-			// Get uniform location and upload matrix
-            GLint mvpLoc = glGetUniformLocation(shaderProgram, "u_mvp");
-            GLint typeLoc = glGetUniformLocation(shaderProgram, "type");
-			GLint fillColorLoc = glGetUniformLocation(shaderProgram, "fillColor");
-            GLint strokeColorLoc = glGetUniformLocation(shaderProgram, "strokeColor");
+        for(const Scheduler::InstanceItem& item : Scheduler::getItems()) {
+            // Bind the appropriate buffers and draw the item
+			glBindBuffer(GL_ARRAY_BUFFER, geometryVBO);
+            glBufferData(GL_ARRAY_BUFFER, item.getVertexSize(), item.getVertices().data(), GL_STREAM_DRAW);
+			glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (void*)0);
+			glEnableVertexAttribArray(0);
+            glVertexAttribDivisor(0, 0);
 
-            // Combine model transformations with projection
-            Math::Mat3 shape_model = Math::translate(shape.position) * Math::rotate(shape.rotation) * Math::scale(shape.scale);
-			Math::Mat3 shape_mvp = projection * shape_model;
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, item.getIndexSize(), item.getIndices().data(), GL_STREAM_DRAW);
 
-            Math::Vec2 outlineScale = { shape.scale.x + 5.0f, shape.scale.y + 5.0f };
-			Math::Mat3 outline_model = Math::translate(shape.position) * Math::rotate(shape.rotation) * Math::scale(outlineScale);
-            Math::Mat3 outline_mvp = projection * outline_model;
-
-            // Upload vertex data to GPU on the VBO
-            glBufferData(GL_ARRAY_BUFFER, shape.vertices.size() * sizeof(float), shape.vertices.data(), GL_STREAM_DRAW);
-
-			// Set fill and stroke colors
-            if(fillColorLoc != -1) {
-                glUniform4f(fillColorLoc, shape.fillColor.r / 255.0f, shape.fillColor.g / 255.0f, shape.fillColor.b / 255.0f, shape.fillColor.a / 255.0f);
-			}
-            if(strokeColorLoc != -1) {
-                glUniform4f(strokeColorLoc, shape.strokeColor.r / 255.0f, shape.strokeColor.g / 255.0f, shape.strokeColor.b / 255.0f, shape.strokeColor.a / 255.0f);
-			}
-
-			if (mvpLoc != -1) {
-				glUniformMatrix3fv(mvpLoc, 1, GL_FALSE, outline_mvp.m);
-			}
-            if (typeLoc != -1) {
-                glUniform1i(typeLoc, IidaRenderer::DrawType::OUTLINE);
-            }
-
-            //draw the outline in the VBO
-            glDrawArrays(GL_TRIANGLES, 0, shape.vertices.size() / 2);
-
-            if (mvpLoc != -1) {
-                glUniformMatrix3fv(mvpLoc, 1, GL_FALSE, shape_mvp.m);
-            }
-            if (typeLoc != -1) {
-                glUniform1i(typeLoc, IidaRenderer::DrawType::SHAPE);
-            }
-            glDrawArrays(GL_TRIANGLES, 0, shape.vertices.size() / 2);
-
+            //load all draw command data into the instance VBO
+            glBindBuffer(GL_ARRAY_BUFFER, instanceVBO);
+			glBufferData(GL_ARRAY_BUFFER, item.getCmdSize(), item.cmds.data(), GL_STREAM_DRAW);
+        
 			
-            //instance for drawing outlines
-            //glDrawArraysInstanced(GL_TRIANGLES, 0, shape.vertices.size() / 2, 2);
-        }
+			size_t strideLength = sizeof(Scheduler::DrawCommand);
+			//attribute 1: positionAndRotation (vec4)
+			glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, strideLength, (void*)0); // positionAndRotation
+            glEnableVertexAttribArray(1);
+			glVertexAttribDivisor(1, 1); // Advance per instance
+
+			//attribute 2: scale (vec4)
+            glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, strideLength, (void*)16); // scale
+			glEnableVertexAttribArray(2);
+			glVertexAttribDivisor(2, 1);
+
+			//attribute 3: fillColor (ivec4)
+			glVertexAttribIPointer(3, 4, GL_INT, strideLength, (void*)32); // fillColor
+            glEnableVertexAttribArray(3);
+            glVertexAttribDivisor(3, 1);
+
+			//attribute 4: strokeColor (ivec4)
+            glVertexAttribIPointer(4, 4, GL_INT, strideLength, (void*)48); // strokeColor
+            glEnableVertexAttribArray(4);
+			glVertexAttribDivisor(4, 1);
+
+			int instanceCount = static_cast<int>(item.cmds.size());
+			int indexCount = static_cast<int>(item.getIndices().size());
+            glDrawElementsInstanced(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, 0, instanceCount);
+        }   
 		glBindVertexArray(0);
 		
-		// Clear draw queue for next frame
-		drawQueue.clear();
+		Scheduler::clear();
 
         glfwSwapBuffers(window);
         glfwPollEvents();
@@ -180,9 +160,12 @@ void IidaRenderer::stroke(int r, int g, int b, int a) {
     strokeColor = { r, g, b, a };
 }   
 
-void IidaRenderer::schedule(const Shapes::DrawCommand& shape) {
-    // Implementation for scheduling draw commands
-    drawQueue.push_back(shape);
+void IidaRenderer::schedule(const Shapes::ShapeData& shape) {
+    Shapes::ShapeData outlineShape = shape;
+	outlineShape.scale = { outlineShape.scale.x + 2.0f, outlineShape.scale.y + 2.0f };
+	outlineShape.renderType = 1; // outline
+    Scheduler::scheduleShape(outlineShape);
+	Scheduler::scheduleShape(shape);
 }
 
 void IidaRenderer::shutdown() {
@@ -205,34 +188,39 @@ void IidaRenderer::background(int r, int g, int b, int a) {
     bgColor[3] = a / 255.0f;
 }
 
+const int shapeCount = 20000;
 float pos = 0;
-float xpositions[20000];
-float ypositions[20000];
-float sizes[20000];
-float speeds[20000];
-IidaRenderer::Color colors[20000];
+float xpositions[shapeCount];
+float ypositions[shapeCount];
+float sizes[shapeCount];
+float speeds[shapeCount];
+IidaRenderer::Color colors[shapeCount];
 void test_draw() {
-    for (int i = 0; i < 20000; i++) {
-        //rectangle with random x andy position
+    for (int i = 0; i < shapeCount; i++) {
         IidaRenderer::fill(colors[i]);
-        Shapes::rect(xpositions[i], ypositions[i], sizes[i], sizes[i]);
-		xpositions[i] += speeds[i];
-        if (xpositions[i] > IidaRenderer::canvasWidth + sizes[i]/2.0) {
-            xpositions[i] = -sizes[i]/2;
-        }
-		ypositions[i] += 0.5f;
-        if (ypositions[i] > IidaRenderer::canvasHeight + sizes[i]/2.0) {
-            ypositions[i] = -sizes[i] / 2;
+		Shapes::triangle(xpositions[i], ypositions[i], sizes[i], sizes[i]);
+        ypositions[i] += speeds[i];
+        if (ypositions[i] > IidaRenderer::canvasHeight + sizes[i]) {
+            ypositions[i] = -sizes[i];
 		}
+		xpositions[i] += speeds[i] / 2.0f;
+        if (xpositions[i] > IidaRenderer::canvasWidth + sizes[i]) {
+            xpositions[i] = -sizes[i];
+        }
+    }
+    
+    for (int i = 0; i < shapeCount; i++) {
+        IidaRenderer::fill(colors[i]);
+        Shapes::rect(IidaRenderer::canvasWidth-xpositions[i], ypositions[i], sizes[i], sizes[i]);
     }
 }
 
 int main() {
     IidaRenderer::background(100, 149, 237, 255); // Cornflower blue
-    IidaRenderer::setup(720, 1280, "Canvas");
+    IidaRenderer::setup(2500, 1200, "Canvas");
 
-    for(int i = 0; i < 20000; i++) {
-		int size = static_cast<int>((rand() % 20) + 2);
+    for(int i = 0; i < shapeCount; i++) {
+		int size = static_cast<int>((rand() % 5) + 2);
         xpositions[i] = static_cast<float>(rand() % (IidaRenderer::canvasWidth)-800)+400.0;
 		ypositions[i] = static_cast<float>(rand() % (IidaRenderer::canvasHeight)-800)+400.0;
 		sizes[i] = size;

@@ -3,8 +3,6 @@
 #
 cmake_minimum_required (VERSION 3.8)
 
-
-
 # Enable Hot Reload for MSVC compilers if supported.
 if (POLICY CMP0141)
   cmake_policy(SET CMP0141 NEW)
@@ -19,8 +17,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Find required packages
-find_package(glfw3 REQUIRED)
-find_package(glad REQUIRED)
+find_package(glfw3 CONFIG REQUIRED)
+find_package(glad CONFIG REQUIRED)
+find_package(FFMPEG REQUIRED)
 
 # Add source to this project's executable
 add_executable (IidaRenderer 
@@ -30,10 +29,21 @@ add_executable (IidaRenderer
     "lib/shapes.hpp"
     "lib/shader_utils.cpp"
     "lib/shader_utils.hpp"
- "lib/MathUtils.cpp")
+    "lib/MathUtils.cpp"
+ "lib/Scheduler.cpp")
 
 # Link libraries to the executable
-target_link_libraries(IidaRenderer PRIVATE glfw glad::glad)
+target_link_libraries(IidaRenderer PRIVATE 
+    glfw 
+    glad::glad
+)
+
+# Link FFmpeg libraries
+if(FFMPEG_FOUND)
+    target_include_directories(IidaRenderer PRIVATE ${FFMPEG_INCLUDE_DIRS})
+    target_link_directories(IidaRenderer PRIVATE ${FFMPEG_LIBRARY_DIRS})
+    target_link_libraries(IidaRenderer PRIVATE ${FFMPEG_LIBRARIES})
+endif()
 
 # Copy shaders directory to build directory
 add_custom_command(TARGET IidaRenderer POST_BUILD
