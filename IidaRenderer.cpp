@@ -6,6 +6,8 @@
 #include <GLFW/glfw3.h>
 #include <iostream>
 #include <cstdlib>
+#include <thread> // Required for std::this_thread
+#include <chrono> // Required for std::chrono::duration
 
 // Initialize static members
 GLFWwindow* IidaRenderer::window = nullptr;
@@ -19,7 +21,8 @@ GLuint IidaRenderer::ebo = 0;
 GLuint IidaRenderer::shaderProgram = 0;
 IidaRenderer::Color IidaRenderer::fillColor = { 255, 255, 255, 255 };   // Default white fill
 IidaRenderer::Color IidaRenderer::strokeColor = { 0, 0, 0, 255 };       // Default black stroke
-        
+int IidaRenderer::strokeWeightValue = 3;
+int drawMode = 0; //0 - fill and stroke, 1 - fill only
 void IidaRenderer::setup(int width, int height, const std::string& title) {
     if (!glfwInit()) {
         std::cerr << "Failed to initialize GLFW\n";
@@ -77,25 +80,30 @@ void IidaRenderer::setup(int width, int height, const std::string& title) {
 	glUseProgram(shaderProgram);
     GLint projLoc = glGetUniformLocation(shaderProgram, "uProjection");
 	glUniformMatrix3fv(projLoc, 1, GL_FALSE, projection.m);
+
+    // Reserve space for geometry (adjust size based on your needs)
+    glBindBuffer(GL_ARRAY_BUFFER, geometryVBO);
+    glBufferData(GL_ARRAY_BUFFER, 1024 * sizeof(float), nullptr, GL_STREAM_DRAW);
+
 }
 
 void IidaRenderer::draw(std::function<void()> drawCallback) {    
+    // Use the shader program
+    if (shaderProgram != 0) {
+        glUseProgram(shaderProgram);
+    }
     while (!glfwWindowShouldClose(window)) {
         // Clear the screen with background color
         glClearColor(bgColor[0], bgColor[1], bgColor[2], bgColor[3]);
         glClear(GL_COLOR_BUFFER_BIT);
 
-        // Use the shader program
-        if (shaderProgram != 0) {
-            glUseProgram(shaderProgram);
-        }
+        glBindVertexArray(vao);
 
         // Call user's draw function if provided
         if (drawCallback != nullptr) {
             drawCallback();
         }
 
-        glBindVertexArray(vao);
         for(const Scheduler::InstanceItem& item : Scheduler::getItems()) {
             // Bind the appropriate buffers and draw the item
 			glBindBuffer(GL_ARRAY_BUFFER, geometryVBO);
@@ -158,13 +166,25 @@ void IidaRenderer::fill(Color col) {
 
 void IidaRenderer::stroke(int r, int g, int b, int a) {
     strokeColor = { r, g, b, a };
-}   
+    drawMode = 0;
+}
+
+void IidaRenderer::stroke(Color col) {
+	stroke(col.a, col.g, col.b, col.a);
+}
+
+void IidaRenderer::strokeWeight(int weight) {
+    strokeWeightValue = weight;
+}
 
 void IidaRenderer::schedule(const Shapes::ShapeData& shape) {
-    Shapes::ShapeData outlineShape = shape;
-	outlineShape.scale = { outlineShape.scale.x + 2.0f, outlineShape.scale.y + 2.0f };
-	outlineShape.renderType = 1; // outline
-    Scheduler::scheduleShape(outlineShape);
+    if(drawMode == 0) { //draw the outline shape first
+        Shapes::ShapeData outlineShape = shape;
+        outlineShape.scale = { outlineShape.scale.x + IidaRenderer::strokeWeightValue,
+            outlineShape.scale.y + IidaRenderer::strokeWeightValue };
+        outlineShape.renderType = 1; // outline
+        Scheduler::scheduleShape(outlineShape);
+	}
 	Scheduler::scheduleShape(shape);
 }
 
@@ -188,7 +208,11 @@ void IidaRenderer::background(int r, int g, int b, int a) {
     bgColor[3] = a / 255.0f;
 }
 
-const int shapeCount = 20000;
+void IidaRenderer::noStroke() {
+    drawMode = 1;
+}
+
+const int shapeCount = 50;
 float pos = 0;
 float xpositions[shapeCount];
 float ypositions[shapeCount];
@@ -196,6 +220,8 @@ float sizes[shapeCount];
 float speeds[shapeCount];
 IidaRenderer::Color colors[shapeCount];
 void test_draw() {
+    IidaRenderer::strokeWeight(15);
+    IidaRenderer::noStroke();
     for (int i = 0; i < shapeCount; i++) {
         IidaRenderer::fill(colors[i]);
 		Shapes::triangle(xpositions[i], ypositions[i], sizes[i], sizes[i]);
@@ -220,11 +246,11 @@ int main() {
     IidaRenderer::setup(2500, 1200, "Canvas");
 
     for(int i = 0; i < shapeCount; i++) {
-		int size = static_cast<int>((rand() % 5) + 2);
+		int size = static_cast<int>((rand() % 55) + 45);
         xpositions[i] = static_cast<float>(rand() % (IidaRenderer::canvasWidth)-800)+400.0;
 		ypositions[i] = static_cast<float>(rand() % (IidaRenderer::canvasHeight)-800)+400.0;
 		sizes[i] = size;
-        speeds[i] = static_cast<float>((rand() % 5) + 1);
+        speeds[i] = static_cast<float>((rand() % 2) + 1);
 		colors[i] = { rand() % 256, rand() % 256, rand() % 256, 255 };
 	}
     // Start the render loop with the draw callback

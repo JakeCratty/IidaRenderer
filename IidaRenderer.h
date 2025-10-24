@@ -67,13 +67,18 @@ public:
     static void fill(Color col);
 
 	static void stroke(int r, int g, int b, int a);
+	static void stroke(Color col);
+
+    static void noStroke();
+
+    static void strokeWeight(int weight);
 
     static int canvasWidth;
     static int canvasHeight;
     static float aspectRatio;
     static Color fillColor;
 	static Color strokeColor;
-    static float strokeWeight;
+    static int strokeWeightValue;
 
 private:
     static GLFWwindow* window;
