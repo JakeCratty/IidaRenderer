@@ -241,20 +241,20 @@ void test_draw() {
     }
 }
 
-int main() {
-    IidaRenderer::background(100, 149, 237, 255); // Cornflower blue
-    IidaRenderer::setup(2500, 1200, "Canvas");
-
-    for(int i = 0; i < shapeCount; i++) {
-		int size = static_cast<int>((rand() % 55) + 45);
-        xpositions[i] = static_cast<float>(rand() % (IidaRenderer::canvasWidth)-800)+400.0;
-		ypositions[i] = static_cast<float>(rand() % (IidaRenderer::canvasHeight)-800)+400.0;
-		sizes[i] = size;
-        speeds[i] = static_cast<float>((rand() % 2) + 1);
-		colors[i] = { rand() % 256, rand() % 256, rand() % 256, 255 };
-	}
-    // Start the render loop with the draw callback
-    IidaRenderer::draw(test_draw);
-    
-    return 0;
-}
+//int main() {
+//    IidaRenderer::background(100, 149, 237, 255); // Cornflower blue
+//    IidaRenderer::setup(2500, 1200, "Canvas");
+//
+//    for(int i = 0; i < shapeCount; i++) {
+//		int size = static_cast<int>((rand() % 55) + 45);
+//        xpositions[i] = static_cast<float>(rand() % (IidaRenderer::canvasWidth)-800)+400.0;
+//		ypositions[i] = static_cast<float>(rand() % (IidaRenderer::canvasHeight)-800)+400.0;
+//		sizes[i] = size;
+//        speeds[i] = static_cast<float>((rand() % 2) + 1);
+//		colors[i] = { rand() % 256, rand() % 256, rand() % 256, 255 };
+//	}
+//    // Start the render loop with the draw callback
+//    IidaRenderer::draw(test_draw);
+//    
+//    return 0;
+//}

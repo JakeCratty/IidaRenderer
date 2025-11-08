@@ -21,8 +21,8 @@ find_package(glfw3 CONFIG REQUIRED)
 find_package(glad CONFIG REQUIRED)
 find_package(FFMPEG REQUIRED)
 
-# Add source to this project's executable
-add_executable (IidaRenderer 
+# Library target (without sketch.cpp)
+add_library(IidaRendererLib STATIC
     "IidaRenderer.cpp" 
     "IidaRenderer.h" 
     "lib/shapes.cpp"
@@ -30,13 +30,14 @@ add_executable (IidaRenderer
     "lib/shader_utils.cpp"
     "lib/shader_utils.hpp"
     "lib/MathUtils.cpp"
- "lib/Scheduler.cpp")
-
-# Link libraries to the executable
-target_link_libraries(IidaRenderer PRIVATE 
-    glfw 
-    glad::glad
+    "lib/Scheduler.cpp"
 )
+
+target_link_libraries(IidaRendererLib PRIVATE glfw glad::glad ${FFMPEG_LIBRARIES})
+
+# Executable that uses the library
+add_executable(IidaRenderer "sketch.cpp")
+target_link_libraries(IidaRenderer PRIVATE IidaRendererLib)
 
 # Link FFmpeg libraries
 if(FFMPEG_FOUND)
